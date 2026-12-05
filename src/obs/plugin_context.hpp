@@ -73,6 +73,20 @@ public:
 	// fired recently or an intro is already in progress.
 	void startFromTrigger(const char *reason);
 
+	// Why the intro cannot start right now (no Stream Introduction source,
+	// required media not selected or missing). Empty errorKey == can start.
+	struct StartBlock {
+		std::string errorKey; // locale key
+		std::string detail;   // e.g. the missing path
+	};
+	StartBlock checkStart();
+	// Manual start (dock button): no duplicate-trigger guard, same checks.
+	// Returns the block reason, empty when the intro was started.
+	StartBlock startManual();
+	// Last start refusal (any caller), cleared by a successful start.
+	StartBlock lastStartBlock() const;
+	void clearStartBlock();
+
 	std::string configPath(const char *file) const;
 
 private:
@@ -91,6 +105,7 @@ private:
 	std::vector<void *> renderers_;
 	void *audioOwner_ = nullptr;
 	RuntimeStats stats_;
+	StartBlock lastStartBlock_;
 };
 
 std::string utf8PathToString(const std::filesystem::path &p);

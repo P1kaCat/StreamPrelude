@@ -45,8 +45,9 @@ permet de placer le décompte librement dans n'importe quelle scène.
 Son des vidéos, musique externe, les deux, ou silence. Volumes séparés, muet,
 fondu d'entrée, fondu de sortie au passage au live, fondu enchaîné à puissance
 constante entre intro et overtime. La musique externe continue sans redémarrer.
-La source apparaît dans le mixeur audio d'OBS (monitoring, pistes et filtres
-habituels).
+Comme une scène imbriquée, la source n'a pas d'entrée propre dans le mixeur
+audio d'OBS : son son sort par la scène qui la contient. Réglez les volumes dans
+l'onglet Audio du dock.
 
 ## Automatisation
 

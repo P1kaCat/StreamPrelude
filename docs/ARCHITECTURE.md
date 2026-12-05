@@ -122,11 +122,13 @@ and animations.
 
 ## Audio
 
-The Stream Introduction source is a *composite* audio source
-(`OBS_SOURCE_COMPOSITE` + `audio_render`): it mixes its children's audio with
+The Stream Introduction source is a *composite* source
+(`OBS_SOURCE_COMPOSITE` + `audio_render`, without `OBS_SOURCE_AUDIO`, which
+libobs refuses for composites): it mixes its children's audio with
 per-buffer linear gain ramps (no clicks), equal-power crossfades between intro
-and overtime, fade-in at start and fade-out when going live. It appears once in
-the OBS mixer, so monitoring, tracks, filters and routing are standard. If
+and overtime, fade-in at start and fade-out when going live. Like a nested scene,
+its audio is mixed into the scene that contains it and reaches the stream and
+recording through that scene; it has no Audio Mixer entry of its own. If
 several Stream Introduction sources are active, exactly one (the first active)
 outputs audio to avoid doubled playback. External music is a third child that
 is started once per run and is never restarted between intro and overtime.

@@ -75,8 +75,9 @@ Choose *Audio from the videos*, *External music only*, *Videos and external
 music* or *Silent*. Volumes per layer plus overall volume, mute, fade in, fade
 out when going live. Intro → overtime uses an equal-power crossfade following
 the visual transition. External music continues across intro and overtime
-without restarting. The source appears in the OBS Audio Mixer: use OBS
-monitoring, tracks and filters as usual.
+without restarting. Like a nested scene, the source has no entry of its own
+in the OBS Audio Mixer: its audio goes out through the scene that contains it.
+Adjust levels in the dock's Audio tab.
 
 ## Transitions
 

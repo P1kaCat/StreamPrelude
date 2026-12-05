@@ -27,7 +27,7 @@ StreamPrelude **never stops your stream**, and going live is **manual by default
 
 | Component | What it is |
 |---|---|
-| **Stream Introduction** source | Renders the intro, overtime, countdown and audio. Appears in the Audio Mixer. |
+| **Stream Introduction** source | Renders the intro, overtime, countdown and audio (mixed into its scene, no own Audio Mixer entry). |
 | **Stream Introduction Countdown** source | The countdown alone, to place freely in any scene. |
 | **StreamPrelude** dock | Live control (state, countdown, buttons) + profile configuration. |
 | Hotkeys | Start / Pause / Resume / Reset / Skip to overtime / Go live / Stop. |

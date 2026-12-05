@@ -3,7 +3,20 @@
 All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.1] - Unreleased
+
+### Fixed
+- **Stream Introduction** was missing from *Sources → +*: libobs refused to
+  register it because it combined `OBS_SOURCE_AUDIO` with `OBS_SOURCE_COMPOSITE`.
+  It is now a composite source only; its audio is mixed into its scene.
+- *Start intro* did nothing visible without a Stream Introduction source or with
+  a missing video: the dock (and the log, for hotkeys / obs-websocket / triggers)
+  now states why the intro cannot start. Solid-color overtime needs no video.
+
+### Added
+- Countdown source: optional placement preview while idle (off by default).
+
+## [0.1.0] - 2026-12-05
 
 ### Added
 - **Stream Introduction** source: intro video + countdown, automatic switch to an

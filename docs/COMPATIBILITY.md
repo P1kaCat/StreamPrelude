@@ -47,3 +47,10 @@ missing, remote control is disabled; everything else works.
 10. **Flatpak (Linux)** packaging is not provided.
 11. Warnings are not treated as errors in CI presets until the code base has
     been compiled on all platforms once.
+12. **No Audio Mixer entry for Stream Introduction.** libobs does not allow a
+    composite source to also be an audio source, so the source is mixed into
+    its scene (like a nested scene). Use the dock's Audio tab for levels;
+    per-source monitoring and track selection are not available.
+13. **Stream Introduction Countdown is empty while idle** by design (it would
+    otherwise show on stream). Enable *Show the full countdown while idle* in
+    its properties to place it; turn it off before going on air.

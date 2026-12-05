@@ -230,7 +230,7 @@ QWidget *PreludeDock::buildControlSection()
 			if (!ctx)
 				return;
 			if (ev == Event::Start)
-				ctx->controller().dispatch(Event::Start); // manual start bypasses trigger guard
+				ctx->startManual(); // no trigger guard; a refusal is shown by refresh
 			else
 				ctx->controller().dispatch(ev);
 		});
@@ -684,6 +684,12 @@ void PreludeDock::refreshStatus()
 	else if (!s.warningKey.empty())
 		msg = T(s.warningKey.c_str()) +
 		      (s.warningDetail.empty() ? QString() : QStringLiteral(" — ") + fromStd(s.warningDetail));
+	if (msg.isEmpty()) {
+		const auto block = ctx->lastStartBlock();
+		if (!block.errorKey.empty())
+			msg = T("Error.CannotStart") + QStringLiteral(" ") + T(block.errorKey.c_str()) +
+			      (block.detail.empty() ? QString() : QStringLiteral(" — ") + fromStd(block.detail));
+	}
 	messageLabel_->setVisible(!msg.isEmpty());
 	messageLabel_->setText(msg);
 
@@ -698,6 +704,9 @@ void PreludeDock::refreshStatus()
 	btnStop_->setEnabled(st != State::Idle);
 
 	if (++sceneRefreshCounter_ >= 30 || mediaLabel_->text().isEmpty()) { // every ~3 s
+		// Drop a stale "cannot start" message once the cause is fixed.
+		if (!ctx->lastStartBlock().errorKey.empty() && ctx->checkStart().errorKey.empty())
+			ctx->clearStartBlock();
 		sceneRefreshCounter_ = 0;
 		refreshSceneLists();
 		updateMediaInfo();

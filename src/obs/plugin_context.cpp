@@ -191,8 +191,80 @@ void PluginContext::startFromTrigger(const char *reason)
 		obs_log(LOG_INFO, "Trigger '%s' ignored (duplicate)", reason);
 		return;
 	}
+	const StartBlock block = checkStart();
+	if (!block.errorKey.empty()) {
+		obs_log(LOG_WARNING, "Trigger '%s': intro not started (%s %s)", reason, block.errorKey.c_str(),
+			block.detail.c_str());
+		std::lock_guard lock(mutex_);
+		lastStartBlock_ = block;
+		return;
+	}
+	clearStartBlock();
 	obs_log(LOG_INFO, "Intro started by trigger '%s'", reason);
 	controller_.dispatch(Event::Start);
+}
+
+PluginContext::StartBlock PluginContext::checkStart()
+{
+	if (rendererCount() == 0)
+		return {"Error.NoIntroSource", {}};
+
+	const Profile p = withProfiles([](ProfileStore &store) { return store.active(); });
+
+	if (p.introVideoPath.empty())
+		return {"Error.IntroNotConfigured", {}};
+	if (!fileExistsUtf8(p.introVideoPath))
+		return {"Error.IntroFileMissing", p.introVideoPath};
+
+	switch (p.overtime.mode) {
+	case OvertimeMode::VideoLoop:
+		if (p.overtime.videoPath.empty())
+			return {"Error.OvertimeNotConfigured", {}};
+		if (!fileExistsUtf8(p.overtime.videoPath))
+			return {"Error.OvertimeFileMissing", p.overtime.videoPath};
+		break;
+	case OvertimeMode::StaticImage:
+		if (p.overtime.imagePath.empty())
+			return {"Error.OvertimeImageNotConfigured", {}};
+		if (!fileExistsUtf8(p.overtime.imagePath))
+			return {"Error.OvertimeImageMissing", p.overtime.imagePath};
+		break;
+	case OvertimeMode::SolidColor:     // no media needed
+	case OvertimeMode::LastIntroFrame: // uses the intro video
+	case OvertimeMode::ExistingSource: // missing source = runtime warning, not a blocker
+		break;
+	}
+
+	const bool useMusic = p.audio.mode == AudioSourceMode::ExternalMusic || p.audio.mode == AudioSourceMode::Mix;
+	if (useMusic && !p.audio.musicPath.empty() && !fileExistsUtf8(p.audio.musicPath))
+		return {"Error.MusicFileMissing", p.audio.musicPath};
+	return {};
+}
+
+PluginContext::StartBlock PluginContext::startManual()
+{
+	StartBlock block = checkStart();
+	if (!block.errorKey.empty()) {
+		obs_log(LOG_WARNING, "Intro not started (%s %s)", block.errorKey.c_str(), block.detail.c_str());
+		std::lock_guard lock(mutex_);
+		lastStartBlock_ = block;
+		return block;
+	}
+	clearStartBlock();
+	controller_.dispatch(Event::Start);
+	return {};
+}
+
+PluginContext::StartBlock PluginContext::lastStartBlock() const
+{
+	std::lock_guard lock(mutex_);
+	return lastStartBlock_;
+}
+
+void PluginContext::clearStartBlock()
+{
+	std::lock_guard lock(mutex_);
+	lastStartBlock_ = {};
 }
 
 } // namespace sp::obsbridge

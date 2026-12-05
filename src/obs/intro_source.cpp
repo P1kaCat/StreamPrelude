@@ -46,6 +46,7 @@ struct IntroSource {
 	obs_source_t *self = nullptr;
 	bool countdownOnly = false;
 	bool showText = true; // per-source override ("text_mode")
+	bool idlePreview = false; // countdown source: show the full duration while idle
 
 	std::unique_ptr<media::MediaLayer> intro;
 	std::unique_ptr<media::MediaLayer> overtime;
@@ -322,7 +323,18 @@ void driveMedia(IntroSource *s, const Snapshot &snap, PluginContext &ctx)
 
 void updateText(IntroSource *s, const Snapshot &snap)
 {
-	s->textPres = s->showText ? presentText(snap, localizedUnits()) : TextPresentation{};
+	if (s->countdownOnly && s->idlePreview && snap.state == State::Idle && s->showText) {
+		// Placement preview: the full countdown as it will appear at start.
+		Snapshot preview = snap;
+		preview.state = State::Ready;
+		preview.elapsed = 0;
+		preview.remaining = snap.countdownTotal > 0 ? snap.countdownTotal
+							     : snap.profile.countdown;
+		preview.inOvertimePhase = false;
+		s->textPres = presentText(preview, localizedUnits());
+	} else {
+		s->textPres = s->showText ? presentText(snap, localizedUnits()) : TextPresentation{};
+	}
 	if (!s->textPres.visible)
 		return;
 	s->activeStyle = s->textPres.overtimeStyle ? snap.profile.overtime.textStyle
@@ -346,6 +358,7 @@ void sourceUpdate(void *data, obs_data_t *settings)
 {
 	auto *s = static_cast<IntroSource *>(data);
 	s->showText = std::string(obs_data_get_string(settings, "text_mode")) != "hidden";
+	s->idlePreview = obs_data_get_bool(settings, "idle_preview");
 }
 
 void *createCommon(obs_data_t *settings, obs_source_t *source, bool countdownOnly)
@@ -391,6 +404,7 @@ void sourceDestroy(void *data)
 void sourceDefaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "text_mode", "profile");
+	obs_data_set_default_bool(settings, "idle_preview", false);
 }
 
 obs_properties_t *sourceProperties(void *data)
@@ -402,6 +416,11 @@ obs_properties_t *sourceProperties(void *data)
 							       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 		obs_property_list_add_string(mode, obs_module_text("Source.TextMode.Profile"), "profile");
 		obs_property_list_add_string(mode, obs_module_text("Source.TextMode.Hidden"), "hidden");
+	}
+	if (s && s->countdownOnly) {
+		obs_properties_add_bool(props, "idle_preview", obs_module_text("Source.IdlePreview"));
+		obs_properties_add_text(props, "help", obs_module_text("Source.CountdownHelp"), OBS_TEXT_INFO);
+		return props;
 	}
 	obs_properties_add_text(props, "help", obs_module_text("Source.Help"), OBS_TEXT_INFO);
 	return props;
@@ -618,7 +637,12 @@ void registerSources()
 	struct obs_source_info intro = {};
 	intro.id = kIntroSourceId;
 	intro.type = OBS_SOURCE_TYPE_INPUT;
-	intro.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_AUDIO | OBS_SOURCE_COMPOSITE;
+	// Composite, not OBS_SOURCE_AUDIO: libobs refuses to register a source
+	// that is both (obs_register_source_s, "Composite sources cannot be audio
+	// sources"). Audio still reaches the output: libobs calls audio_render for
+	// composite sources in the scene tree (like scenes and transitions), and
+	// introAudioRender mixes the private intro/overtime/music children.
+	intro.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_COMPOSITE;
 	intro.get_name = introGetName;
 	intro.create = introCreate;
 	intro.destroy = sourceDestroy;
