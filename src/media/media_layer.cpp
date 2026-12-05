@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "media/media_layer.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
+
+#include <util/platform.h>
 
 #include "obs/plugin_context.hpp"
 
@@ -34,17 +38,94 @@ void releaseChild(obs_source_t *parent, obs_source_t *&child)
 MediaLayer::MediaLayer(obs_source_t *parent, const char *role) : parent_(parent)
 {
 	child_ = createChild(parent, "ffmpeg_source", role);
+	if (child_)
+		obs_source_add_audio_capture_callback(child_, &MediaLayer::onAudio, this);
 }
 
 MediaLayer::~MediaLayer()
 {
+	if (child_)
+		obs_source_remove_audio_capture_callback(child_, &MediaLayer::onAudio, this);
 	releaseChild(parent_, child_);
+}
+
+void MediaLayer::onAudio(void *param, obs_source_t *, const struct audio_data *audio, bool)
+{
+	auto *self = static_cast<MediaLayer *>(param);
+	if (!audio || audio->frames == 0)
+		return;
+	self->lastAudioNs_.store(os_gettime_ns());
+	// Captured data is float planar (the OBS output format).
+	float peak = 0.0f;
+	const size_t channels = std::min<size_t>(audio_output_get_channels(obs_get_audio()), MAX_AV_PLANES);
+	for (size_t ch = 0; ch < channels; ++ch) {
+		const auto *samples = reinterpret_cast<const float *>(audio->data[ch]);
+		if (!samples)
+			break;
+		for (uint32_t i = 0; i < audio->frames; ++i)
+			peak = std::max(peak, std::fabs(samples[i]));
+	}
+	float prev = self->peak_.load();
+	while (peak > prev && !self->peak_.compare_exchange_weak(prev, peak)) {
+	}
+}
+
+void MediaLayer::setGain(float gain)
+{
+	gain = std::clamp(gain, 0.0f, 1.0f);
+	if (!child_ || std::fabs(gain - gain_) < 0.0005f)
+		return;
+	gain_ = gain;
+	obs_source_set_volume(child_, gain);
+}
+
+void MediaLayer::setMonitoring(bool on)
+{
+	if (!child_ || monitoring_ == static_cast<int>(on))
+		return;
+	monitoring_ = static_cast<int>(on);
+	obs_source_set_monitoring_type(child_, on ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_NONE);
+}
+
+void MediaLayer::setTracks(std::uint32_t mask)
+{
+	if (!child_ || mask == tracks_)
+		return;
+	tracks_ = mask;
+	obs_source_set_audio_mixers(child_, mask);
+}
+
+void MediaLayer::updateAudioPresence(std::uint64_t nowNs)
+{
+	if (!child_ || !hasFile()) {
+		presence_ = AudioPresence::Unknown;
+		playingSinceNs_ = 0;
+		return;
+	}
+	if (lastAudioNs_.load() > openedAtNs_) {
+		presence_ = AudioPresence::Present;
+		return;
+	}
+	if (obs_source_media_get_state(child_) != OBS_MEDIA_STATE_PLAYING) {
+		playingSinceNs_ = 0;
+		return;
+	}
+	if (playingSinceNs_ == 0)
+		playingSinceNs_ = nowNs;
+	// FFmpeg delivers audio within a few hundred ms of playback start.
+	if (nowNs - playingSinceNs_ > 3000000000ULL)
+		presence_ = AudioPresence::Absent;
 }
 
 bool MediaLayer::configure(const MediaConfig &cfg)
 {
 	if (!child_ || (configured_ && cfg == cfg_))
 		return false;
+	if (cfg.path != cfg_.path) {
+		openedAtNs_ = os_gettime_ns();
+		playingSinceNs_ = 0;
+		presence_ = AudioPresence::Unknown;
+	}
 	cfg_ = cfg;
 	configured_ = true;
 

@@ -77,7 +77,10 @@ out when going live. Intro → overtime uses an equal-power crossfade following
 the visual transition. External music continues across intro and overtime
 without restarting. Like a nested scene, the source has no entry of its own
 in the OBS Audio Mixer: its audio goes out through the scene that contains it.
-Adjust levels in the dock's Audio tab.
+Adjust levels, fades, the intro → overtime crossfade, monitoring and the
+immediate cut on go-live in the dock's Audio tab; choose audio tracks 1–6 in
+the source properties. The dock shows the audio level actually received from
+each layer, or "no audio track" when a file has none.
 
 ## Transitions
 

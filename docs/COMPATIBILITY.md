@@ -49,8 +49,9 @@ missing, remote control is disabled; everything else works.
     been compiled on all platforms once.
 12. **No Audio Mixer entry for Stream Introduction.** libobs does not allow a
     composite source to also be an audio source, so the source is mixed into
-    its scene (like a nested scene). Use the dock's Audio tab for levels;
-    per-source monitoring and track selection are not available.
+    its scene (like a nested scene). Volumes, fades and monitoring are in the
+    dock's Audio tab; audio tracks are in the source properties. OBS's own
+    mixer fader, filters and Advanced Audio Properties are not available for it.
 13. **Stream Introduction Countdown is empty while idle** by design (it would
     otherwise show on stream). Enable *Show the full countdown while idle* in
     its properties to place it; turn it off before going on air.

@@ -170,6 +170,12 @@ bool PluginContext::claimAudio(void *renderer, bool active)
 	return audioOwner_ == renderer;
 }
 
+bool PluginContext::ownsAudio(void *renderer) const
+{
+	std::lock_guard lock(mutex_);
+	return audioOwner_ == renderer || audioOwner_ == nullptr;
+}
+
 RuntimeStats PluginContext::stats() const
 {
 	std::lock_guard lock(mutex_);

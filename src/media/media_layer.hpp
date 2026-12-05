@@ -8,6 +8,7 @@
 // second decoder in the process. See docs/ARCHITECTURE.md.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -21,6 +22,13 @@ enum class Readiness {
 	Loading, // opening / buffering
 	Ready,   // first frame available (or audio-only file opened)
 	Failed,  // decoder error
+};
+
+// Whether a media file actually delivers audio to libobs.
+enum class AudioPresence {
+	Unknown, // not played long enough to tell
+	Present, // audio samples received since the file was opened
+	Absent,  // played for a while without any audio sample: no audio track
 };
 
 struct MediaConfig {
@@ -65,11 +73,37 @@ public:
 	enum obs_media_state state() const;
 	bool hasVideoFrame() const;
 
+	// --- audio (graphics thread unless noted) ---
+	// Linear gain applied by libobs to the child's audio (volume).
+	void setGain(float gain);
+	// Hear this layer on the OBS monitoring device (and keep it in the output).
+	void setMonitoring(bool on);
+	// Tracks (bit i = track i+1) this layer is mixed into.
+	void setTracks(std::uint32_t mask);
+	// Call once per tick; updates audioPresence().
+	void updateAudioPresence(std::uint64_t nowNs);
+	AudioPresence audioPresence() const { return presence_; }
+	// Peak sample magnitude received since the last call (0..1, pre-volume).
+	float takePeak() { return peak_.exchange(0.0f); }
+
 private:
+	static void onAudio(void *param, obs_source_t *source, const struct audio_data *audio, bool muted);
+
 	obs_source_t *parent_ = nullptr;
 	obs_source_t *child_ = nullptr;
 	MediaConfig cfg_{};
 	bool configured_ = false;
+
+	// Written by the audio capture callback (media decode thread).
+	std::atomic<std::uint64_t> lastAudioNs_{0};
+	std::atomic<float> peak_{0.0f};
+	// Graphics thread.
+	std::uint64_t openedAtNs_ = 0;
+	std::uint64_t playingSinceNs_ = 0;
+	AudioPresence presence_ = AudioPresence::Unknown;
+	float gain_ = -1.0f;
+	int monitoring_ = -1;
+	std::uint32_t tracks_ = 0;
 };
 
 // A private image_source child (overtime "static image" mode).

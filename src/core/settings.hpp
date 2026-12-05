@@ -141,6 +141,8 @@ struct AudioSettings {
 	Nanos fadeIn = msToNs(1500);
 	Nanos fadeOut = msToNs(1500);
 	Nanos crossfade = msToNs(1000);
+	bool monitor = false;      // also play on the OBS monitoring device
+	bool cutOnGoLive = false;  // silence immediately when going live (no fade-out)
 };
 
 struct TransitionSettings {

@@ -123,6 +123,18 @@ TEST_CASE("transitions: equal-power audio crossfade keeps constant power")
 	}
 }
 
+TEST_CASE("audio defaults: embedded audio, no monitoring, fade-out on go-live")
+{
+	const AudioSettings d;
+	CHECK(d.mode == AudioSourceMode::VideoAudio);
+	CHECK(!d.monitor);
+	CHECK(!d.cutOnGoLive);
+	AudioPhase intro;
+	intro.introAudible = true;
+	intro.sinceIntroStart = secToNs(10);
+	CHECK_NEAR(computeLayerGains(d, VisualTransition::Crossfade, intro).intro, 1.0, 1e-9);
+}
+
 TEST_CASE("audio gains: modes, fades and music continuity")
 {
 	AudioSettings a;
@@ -159,6 +171,17 @@ TEST_CASE("audio gains: modes, fades and music continuity")
 	over.fadingOut = true;
 	over.sinceFadeOutStart = secToNs(1);
 	CHECK_NEAR(computeLayerGains(a, VisualTransition::Crossfade, over).music, 0.2, 1e-9);
+
+	// Immediate stop when going live: silent from the first instant.
+	a.cutOnGoLive = true;
+	over.sinceFadeOutStart = 0;
+	const auto cut = computeLayerGains(a, VisualTransition::Crossfade, over);
+	CHECK_NEAR(cut.intro + cut.overtime + cut.music, 0.0, 1e-12);
+	over.fadingOut = false;
+	CHECK_NEAR(computeLayerGains(a, VisualTransition::Crossfade, over).overtime, 0.5, 1e-9); // only on go-live
+	over.fadingOut = true;
+	over.sinceFadeOutStart = secToNs(1);
+	a.cutOnGoLive = false;
 
 	a.muted = true;
 	const auto m = computeLayerGains(a, VisualTransition::Crossfade, over);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "ui/prelude_dock.hpp"
 
+#include <cmath>
 #include <algorithm>
 
 #include <QAbstractItemView>
@@ -216,11 +217,14 @@ QWidget *PreludeDock::buildControlSection()
 	mediaLabel_->setWordWrap(true);
 	decodeLabel_ = new QLabel(box);
 	decodeLabel_->setWordWrap(true);
+	audioLabel_ = new QLabel(box);
+	audioLabel_->setWordWrap(true);
 	messageLabel_ = new QLabel(box);
 	messageLabel_->setWordWrap(true);
 	messageLabel_->setVisible(false);
 	v->addWidget(mediaLabel_);
 	v->addWidget(decodeLabel_);
+	v->addWidget(audioLabel_);
 	v->addWidget(messageLabel_);
 
 	auto mk = [&](const char *key, Event ev) {
@@ -574,9 +578,16 @@ QWidget *PreludeDock::buildAudioTab()
 	mute_ = new QCheckBox(T("Audio.Mute"), w);
 	connect(mute_, &QCheckBox::toggled, this, &PreludeDock::onEdited);
 	f->addRow(mute_);
+	monitor_ = new QCheckBox(T("Audio.Monitor"), w);
+	connect(monitor_, &QCheckBox::toggled, this, &PreludeDock::onEdited);
+	f->addRow(monitor_);
+	cutOnLive_ = new QCheckBox(T("Audio.CutOnLive"), w);
+	connect(cutOnLive_, &QCheckBox::toggled, this, &PreludeDock::onEdited);
+	f->addRow(cutOnLive_);
 	fadeIn_ = new QSpinBox(w);
 	fadeOut_ = new QSpinBox(w);
-	for (auto *s : {fadeIn_, fadeOut_}) {
+	crossfade_ = new QSpinBox(w);
+	for (auto *s : {fadeIn_, fadeOut_, crossfade_}) {
 		s->setRange(0, 30000);
 		s->setSingleStep(100);
 		s->setSuffix(" ms");
@@ -584,6 +595,7 @@ QWidget *PreludeDock::buildAudioTab()
 	}
 	f->addRow(T("Audio.FadeIn"), fadeIn_);
 	f->addRow(T("Audio.FadeOut"), fadeOut_);
+	f->addRow(T("Audio.Crossfade"), crossfade_);
 	auto *note = new QLabel(T("Audio.Note"), w);
 	note->setWordWrap(true);
 	f->addRow(note);
@@ -677,6 +689,26 @@ void PreludeDock::refreshStatus()
 		T(s.profile.hardwareDecoding ? "Dock.Decode.HardwareRequested" : "Dock.Decode.Software") +
 		QStringLiteral(" · ") +
 		T("Dock.Stats").arg(stats.overtimeLoops).arg(stats.overtimeStallTicks).arg(stats.introResyncs));
+
+	// Audio activity: what each layer really delivers to libobs.
+	auto layerAudio = [&](const char *name, int presence, float peak, float gain) {
+		QString st;
+		if (presence == 2)
+			st = T("Dock.Audio.NoTrack");
+		else if (presence == 1)
+			st = QStringLiteral("%1 dB").arg(peak > 0.00001f ? 20.0 * std::log10(peak) : -100.0, 0, 'f', 0) +
+			     (gain <= 0.0f ? QStringLiteral(" (") + T("Dock.Audio.Silent") + QStringLiteral(")") : QString());
+		else
+			st = QStringLiteral("—");
+		return T(name) + QStringLiteral(" ") + st;
+	};
+	audioLabel_->setText(T("Dock.Audio") + QStringLiteral(": ") +
+			     layerAudio("Dock.Audio.Intro", stats.introAudio, stats.introPeak, stats.outputGainIntro) +
+			     QStringLiteral(" · ") +
+			     layerAudio("Dock.Audio.Overtime", stats.overtimeAudio, stats.overtimePeak,
+					stats.outputGainOvertime) +
+			     QStringLiteral(" · ") +
+			     layerAudio("Dock.Audio.Music", stats.musicAudio, stats.musicPeak, stats.outputGainMusic));
 
 	QString msg;
 	if (!s.errorKey.empty())
@@ -1049,6 +1081,9 @@ void PreludeDock::loadProfileIntoUi(const Profile &p)
 	mute_->setChecked(p.audio.muted);
 	fadeIn_->setValue(static_cast<int>(nsToMs(p.audio.fadeIn)));
 	fadeOut_->setValue(static_cast<int>(nsToMs(p.audio.fadeOut)));
+	crossfade_->setValue(static_cast<int>(nsToMs(p.audio.crossfade)));
+	monitor_->setChecked(p.audio.monitor);
+	cutOnLive_->setChecked(p.audio.cutOnGoLive);
 
 	selectData(toOvertime_, p.transitions.toOvertime);
 	toOvertimeMs_->setValue(static_cast<int>(nsToMs(p.transitions.toOvertimeDuration)));
@@ -1102,6 +1137,9 @@ void PreludeDock::readUiIntoProfile(Profile &p) const
 	p.audio.muted = mute_->isChecked();
 	p.audio.fadeIn = msToNs(fadeIn_->value());
 	p.audio.fadeOut = msToNs(fadeOut_->value());
+	p.audio.crossfade = msToNs(crossfade_->value());
+	p.audio.monitor = monitor_->isChecked();
+	p.audio.cutOnGoLive = cutOnLive_->isChecked();
 
 	p.transitions.toOvertime = currentData<VisualTransition>(toOvertime_);
 	p.transitions.toOvertimeDuration = msToNs(toOvertimeMs_->value());

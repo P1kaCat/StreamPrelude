@@ -33,6 +33,11 @@ struct RuntimeStats {
 	std::uint64_t introResyncs = 0;
 	std::int64_t lastIntroDriftMs = 0;
 	std::string hwDecode = "unknown";
+	// Audio actually received from each layer (see media::AudioPresence):
+	// 0 unknown, 1 present, 2 no audio track. Peaks are 0..1 (pre-volume).
+	int introAudio = 0, overtimeAudio = 0, musicAudio = 0;
+	float introPeak = 0.0f, overtimePeak = 0.0f, musicPeak = 0.0f;
+	float outputGainIntro = 0.0f, outputGainOvertime = 0.0f, outputGainMusic = 0.0f;
 };
 
 class PluginContext {
@@ -65,6 +70,8 @@ public:
 	int rendererCount() const;
 	// Exactly one active renderer outputs audio, to avoid doubled playback.
 	bool claimAudio(void *renderer, bool active);
+	// True for the audio owner, or for anyone while no source owns the audio.
+	bool ownsAudio(void *renderer) const;
 
 	RuntimeStats stats() const;
 	void updateStats(const std::function<void(RuntimeStats &)> &fn);

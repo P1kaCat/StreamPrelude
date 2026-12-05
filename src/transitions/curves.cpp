@@ -97,6 +97,8 @@ LayerGains computeLayerGains(const AudioSettings &audio, VisualTransition transi
 	LayerGains g;
 	if (audio.muted || audio.mode == AudioSourceMode::Silent)
 		return g;
+	if (phase.fadingOut && audio.cutOnGoLive)
+		return g; // immediate stop when going live
 
 	const bool videoAudio = audio.mode == AudioSourceMode::VideoAudio || audio.mode == AudioSourceMode::Mix;
 	const bool music = audio.mode == AudioSourceMode::ExternalMusic || audio.mode == AudioSourceMode::Mix;

@@ -205,7 +205,9 @@ json toJsonValue(const Profile &p)
 		  {"muted", a.muted},
 		  {"fade_in_ms", nsToMs(a.fadeIn)},
 		  {"fade_out_ms", nsToMs(a.fadeOut)},
-		  {"crossfade_ms", nsToMs(a.crossfade)}}},
+		  {"crossfade_ms", nsToMs(a.crossfade)},
+		  {"monitor", a.monitor},
+		  {"cut_on_go_live", a.cutOnGoLive}}},
 		{"transitions",
 		 {{"to_overtime", t.toOvertime},
 		  {"to_overtime_ms", nsToMs(t.toOvertimeDuration)},
@@ -272,6 +274,8 @@ Profile fromJsonValue(const json &j)
 		getMs(*it, "fade_in_ms", a.fadeIn);
 		getMs(*it, "fade_out_ms", a.fadeOut);
 		getMs(*it, "crossfade_ms", a.crossfade);
+		get(*it, "monitor", a.monitor);
+		get(*it, "cut_on_go_live", a.cutOnGoLive);
 		for (double *v : {&a.introVolume, &a.overtimeVolume, &a.musicVolume, &a.masterVolume})
 			*v = std::clamp(*v, 0.0, 1.0);
 	}

@@ -3,6 +3,26 @@
 All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - Unreleased
+
+### Fixed
+- **Embedded audio of the intro / overtime videos could be inaudible.** The
+  composite audio mix took its reference timestamp from every child source,
+  including silent ones (paused overtime, intro after the switch, music when
+  unused) that can hold stale audio with an old timestamp; the audible child
+  then fell outside the 1024-frame buffer and was dropped. Only children that
+  are audible now (or were in the previous buffer) take part in the mix.
+
+### Added
+- Volumes and fades are applied as the child sources' libobs volume, so the
+  monitoring device hears exactly what is mixed.
+- Audio monitoring option, immediate cut on go-live option, configurable
+  intro → overtime audio crossfade.
+- Audio tracks 1–6 in the Stream Introduction properties.
+- Dock: per-layer audio activity (level in dB) and "no audio track" detection.
+- Audio modes renamed: Embedded / External / Mixed / Muted (Embedded is the
+  default; existing profiles keep their setting).
+
 ## [0.1.1] - 2026-12-05
 
 ### Fixed

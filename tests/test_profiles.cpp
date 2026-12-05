@@ -62,6 +62,9 @@ TEST_CASE("profiles: serialization round trip preserves every field")
 	p.audio.mode = AudioSourceMode::Mix;
 	p.audio.musicVolume = 0.25;
 	p.audio.fadeOut = msToNs(2500);
+	p.audio.crossfade = msToNs(700);
+	p.audio.monitor = true;
+	p.audio.cutOnGoLive = true;
 	p.transitions.toOvertime = VisualTransition::FadeToBlack;
 	p.transitions.toLive = LiveTransition::Fade;
 	p.triggers.onStreamStart = true;
@@ -89,6 +92,9 @@ TEST_CASE("profiles: serialization round trip preserves every field")
 	CHECK(back->audio.mode == AudioSourceMode::Mix);
 	CHECK_NEAR(back->audio.musicVolume, 0.25, 1e-9);
 	CHECK_EQ(back->audio.fadeOut, msToNs(2500));
+	CHECK_EQ(back->audio.crossfade, msToNs(700));
+	CHECK(back->audio.monitor);
+	CHECK(back->audio.cutOnGoLive);
 	CHECK(back->transitions.toOvertime == VisualTransition::FadeToBlack);
 	CHECK(back->transitions.toLive == LiveTransition::Fade);
 	CHECK(back->triggers.onStreamStart);

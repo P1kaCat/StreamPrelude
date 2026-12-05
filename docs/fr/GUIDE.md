@@ -46,8 +46,11 @@ Son des vidéos, musique externe, les deux, ou silence. Volumes séparés, muet,
 fondu d'entrée, fondu de sortie au passage au live, fondu enchaîné à puissance
 constante entre intro et overtime. La musique externe continue sans redémarrer.
 Comme une scène imbriquée, la source n'a pas d'entrée propre dans le mixeur
-audio d'OBS : son son sort par la scène qui la contient. Réglez les volumes dans
-l'onglet Audio du dock.
+audio d'OBS : son son sort par la scène qui la contient. Réglez volumes, fondus,
+fondu enchaîné intro → overtime, monitoring et coupure immédiate au passage au
+live dans l'onglet Audio du dock ; les pistes audio 1 à 6 se choisissent dans
+les propriétés de la source. Le dock affiche le niveau audio réellement reçu de
+chaque couche, ou « aucune piste audio » si un fichier n'en a pas.
 
 ## Automatisation
 

@@ -11,6 +11,7 @@
 //    never change after create(), and gains are exchanged through atomics.
 #include "obs/intro_source.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -19,6 +20,8 @@
 
 #include <obs-module.h>
 #include <plugin-support.h>
+#include <util/platform.h>
+#include <util/util_uint64.h>
 
 #include "core/presentation.hpp"
 #include "media/media_layer.hpp"
@@ -32,6 +35,7 @@ namespace {
 
 constexpr Nanos kSyncInterval = secToNs(1);
 constexpr std::int64_t kSyncToleranceMs = 250;
+constexpr int kTrackCount = 6; // OBS audio tracks shown in the source properties
 
 enum Slot { SlotIntro = 0, SlotOvertime = 1, SlotText = 2, SlotExternal = 3 };
 
@@ -47,6 +51,7 @@ struct IntroSource {
 	bool countdownOnly = false;
 	bool showText = true; // per-source override ("text_mode")
 	bool idlePreview = false; // countdown source: show the full duration while idle
+	std::atomic<std::uint32_t> tracks{0x3F}; // OBS audio tracks 1-6 (source properties)
 
 	std::unique_ptr<media::MediaLayer> intro;
 	std::unique_ptr<media::MediaLayer> overtime;
@@ -342,6 +347,43 @@ void updateText(IntroSource *s, const Snapshot &snap)
 	s->text->set(s->textPres.text, s->activeStyle, s->textPres.color);
 }
 
+// Audio routing for the three media layers. Gains are applied as the child
+// sources' libobs volume, so the mix sent to the scene and the monitoring
+// device (if enabled) both follow fades and volumes; introAudioRender only
+// sums the children.
+void applyAudio(IntroSource *s, const Snapshot &snap, PluginContext &ctx, const LayerGains &g)
+{
+	const std::uint64_t now = os_gettime_ns();
+	const std::uint32_t tracks = s->tracks.load();
+	const bool monitor = snap.profile.audio.monitor;
+	media::MediaLayer *layers[3] = {s->intro.get(), s->overtime.get(), s->music.get()};
+	const double gains[3] = {g.intro, g.overtime, g.music};
+	int presence[3];
+	float peaks[3];
+	for (int i = 0; i < 3; ++i) {
+		layers[i]->setGain(static_cast<float>(gains[i]));
+		layers[i]->setTracks(tracks);
+		layers[i]->setMonitoring(monitor);
+		layers[i]->updateAudioPresence(now);
+		presence[i] = static_cast<int>(layers[i]->audioPresence());
+		peaks[i] = layers[i]->takePeak();
+	}
+	if (!ctx.ownsAudio(s))
+		return;
+	ctx.updateStats([&](RuntimeStats &r) {
+		r.introAudio = presence[0];
+		r.overtimeAudio = presence[1];
+		r.musicAudio = presence[2];
+		// Decay so the dock meter stays readable at 10 Hz.
+		r.introPeak = std::max(peaks[0], r.introPeak * 0.85f);
+		r.overtimePeak = std::max(peaks[1], r.overtimePeak * 0.85f);
+		r.musicPeak = std::max(peaks[2], r.musicPeak * 0.85f);
+		r.outputGainIntro = static_cast<float>(gains[0]);
+		r.outputGainOvertime = static_cast<float>(gains[1]);
+		r.outputGainMusic = static_cast<float>(gains[2]);
+	});
+}
+
 // ----------------------------------------------------------- callbacks ---
 
 const char *introGetName(void *)
@@ -359,6 +401,13 @@ void sourceUpdate(void *data, obs_data_t *settings)
 	auto *s = static_cast<IntroSource *>(data);
 	s->showText = std::string(obs_data_get_string(settings, "text_mode")) != "hidden";
 	s->idlePreview = obs_data_get_bool(settings, "idle_preview");
+	std::uint32_t mask = 0;
+	for (int i = 0; i < kTrackCount; ++i) {
+		const std::string key = "track_" + std::to_string(i + 1);
+		if (obs_data_get_bool(settings, key.c_str()))
+			mask |= 1u << i;
+	}
+	s->tracks = mask;
 }
 
 void *createCommon(obs_data_t *settings, obs_source_t *source, bool countdownOnly)
@@ -405,6 +454,8 @@ void sourceDefaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "text_mode", "profile");
 	obs_data_set_default_bool(settings, "idle_preview", false);
+	for (int i = 0; i < kTrackCount; ++i)
+		obs_data_set_default_bool(settings, ("track_" + std::to_string(i + 1)).c_str(), true);
 }
 
 obs_properties_t *sourceProperties(void *data)
@@ -421,6 +472,11 @@ obs_properties_t *sourceProperties(void *data)
 		obs_properties_add_bool(props, "idle_preview", obs_module_text("Source.IdlePreview"));
 		obs_properties_add_text(props, "help", obs_module_text("Source.CountdownHelp"), OBS_TEXT_INFO);
 		return props;
+	}
+	for (int i = 0; i < kTrackCount; ++i) {
+		const std::string key = "track_" + std::to_string(i + 1);
+		const std::string label = std::string(obs_module_text("Source.Track")) + " " + std::to_string(i + 1);
+		obs_properties_add_bool(props, key.c_str(), label.c_str());
 	}
 	obs_properties_add_text(props, "help", obs_module_text("Source.Help"), OBS_TEXT_INFO);
 	return props;
@@ -494,6 +550,7 @@ void sourceTick(void *data, float)
 		s->gainIntro = static_cast<float>(g.intro);
 		s->gainOvertime = static_cast<float>(g.overtime);
 		s->gainMusic = static_cast<float>(g.music);
+		applyAudio(s, snap, *ctx, g);
 	}
 
 	updateText(s, snap);
@@ -554,7 +611,11 @@ void sourceRender(void *data, gs_effect_t *)
 	}
 }
 
-// Mixes child audio with per-buffer linear gain ramps (no clicks).
+// Sums the audible children's audio (gains are already applied as each
+// child's libobs volume, see applyAudio). Only children that are audible now
+// or were audible in the previous buffer take part: a silent child can hold
+// stale audio with an old timestamp, and using it as the reference time would
+// push the audible children out of the buffer (silence).
 bool introAudioRender(void *data, uint64_t *ts_out, struct obs_source_audio_mix *out, uint32_t mixers,
 		      size_t channels, size_t sample_rate)
 {
@@ -565,33 +626,31 @@ bool introAudioRender(void *data, uint64_t *ts_out, struct obs_source_audio_mix 
 
 	obs_source_t *children[3] = {s->intro->source(), s->overtime->source(), s->music->source()};
 	const float target[3] = {s->gainIntro.load(), s->gainOvertime.load(), s->gainMusic.load()};
+	bool audible[3];
+	for (int i = 0; i < 3; ++i) {
+		audible[i] = children[i] && (target[i] > 0.0f || s->lastGain[i] > 0.0f);
+		s->lastGain[i] = target[i];
+	}
 
 	uint64_t minTs = 0;
-	bool any = false;
-	for (obs_source_t *c : children) {
-		if (!c || obs_source_audio_pending(c))
+	for (int i = 0; i < 3; ++i) {
+		if (!audible[i] || obs_source_audio_pending(children[i]))
 			continue;
-		const uint64_t ts = obs_source_get_audio_timestamp(c);
-		if (ts && (!any || ts < minTs)) {
+		const uint64_t ts = obs_source_get_audio_timestamp(children[i]);
+		if (ts && (!minTs || ts < minTs))
 			minTs = ts;
-			any = true;
-		}
 	}
-	if (!any)
+	if (!minTs)
 		return false;
 
 	for (int i = 0; i < 3; ++i) {
 		obs_source_t *c = children[i];
-		const float g0 = s->lastGain[i];
-		const float g1 = target[i];
-		s->lastGain[i] = g1;
-		if (!c || obs_source_audio_pending(c) || (g0 <= 0.0f && g1 <= 0.0f))
+		if (!audible[i] || obs_source_audio_pending(c))
 			continue;
 		const uint64_t ts = obs_source_get_audio_timestamp(c);
 		if (!ts)
 			continue;
-		const size_t offset = static_cast<size_t>(
-			static_cast<long double>(ts - minTs) * static_cast<long double>(sample_rate) / 1000000000.0L);
+		const size_t offset = static_cast<size_t>(util_mul_div64(ts - minTs, sample_rate, 1000000000ULL));
 		if (offset >= AUDIO_OUTPUT_FRAMES)
 			continue;
 
@@ -606,10 +665,8 @@ bool introAudioRender(void *data, uint64_t *ts_out, struct obs_source_audio_mix 
 				const float *src = childMix.output[mix].data[ch];
 				if (!dst || !src)
 					continue;
-				for (size_t f = 0; f < frames; ++f) {
-					const float k = static_cast<float>(f) / static_cast<float>(frames);
-					dst[offset + f] += src[f] * (g0 + (g1 - g0) * k);
-				}
+				for (size_t f = 0; f < frames; ++f)
+					dst[offset + f] += src[f];
 			}
 		}
 	}

@@ -83,6 +83,7 @@ private:
 	QLabel *profileLabel_ = nullptr;
 	QLabel *mediaLabel_ = nullptr;
 	QLabel *decodeLabel_ = nullptr;
+	QLabel *audioLabel_ = nullptr;
 	QLabel *messageLabel_ = nullptr;
 	QPushButton *btnStart_ = nullptr, *btnPause_ = nullptr, *btnResume_ = nullptr, *btnReset_ = nullptr,
 		    *btnSkip_ = nullptr, *btnLive_ = nullptr, *btnStop_ = nullptr, *btnPreview_ = nullptr;
@@ -137,7 +138,8 @@ private:
 	QLineEdit *musicPath_ = nullptr;
 	QSlider *volIntro_ = nullptr, *volOvertime_ = nullptr, *volMusic_ = nullptr, *volMaster_ = nullptr;
 	QCheckBox *mute_ = nullptr;
-	QSpinBox *fadeIn_ = nullptr, *fadeOut_ = nullptr;
+	QSpinBox *fadeIn_ = nullptr, *fadeOut_ = nullptr, *crossfade_ = nullptr;
+	QCheckBox *monitor_ = nullptr, *cutOnLive_ = nullptr;
 
 	// Transitions
 	QComboBox *toOvertime_ = nullptr;
