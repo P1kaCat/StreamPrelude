@@ -3,7 +3,7 @@
 All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.1] - Unreleased
+## [0.1.1] - 2026-12-05
 
 ### Fixed
 - **Stream Introduction** was missing from *Sources → +*: libobs refused to
@@ -15,6 +15,7 @@ All notable changes are documented here. The project follows
 
 ### Added
 - Countdown source: optional placement preview while idle (off by default).
+- Ubuntu `.deb` package (the Debian maintainer field was missing).
 
 ## [0.1.0] - 2026-12-05
 
