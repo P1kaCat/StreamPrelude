@@ -3,6 +3,21 @@
 All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - Unreleased
+
+### Fixed
+- **Video audio heard on the monitoring device but not on stream / recording.**
+  The video drift correction seeked the intro whenever it was more than 250 ms
+  off the countdown (checked every second), which happens right after every
+  start while the decoder spins up. Each seek shifted the source's audio
+  timestamps by less than libobs's 2 s re-sync threshold, so its audio fell
+  behind the mix window: OBS raised audio buffering to the maximum and kept
+  dropping it ("audio is lagging ... Restarting source audio" in the log).
+  Drift is now corrected only beyond 2.5 s (real stalls), with a 5 s grace
+  period after starting or resuming.
+- Cueing no longer plays the media briefly, and hidden layers are kept paused,
+  so no stale audio raises OBS's global audio buffering (latency).
+
 ## [0.1.2] - 2026-12-05
 
 ### Fixed

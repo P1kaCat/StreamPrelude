@@ -33,8 +33,16 @@ namespace sp::obsbridge {
 
 namespace {
 
-constexpr Nanos kSyncInterval = secToNs(1);
-constexpr std::int64_t kSyncToleranceMs = 250;
+// Video drift correction. Every seek of a media source shifts its audio
+// timestamps by the seek distance. libobs re-synchronises audio only on jumps
+// above MAX_TS_VAR (2 s); smaller jumps leave the source's audio behind the
+// mix window ("audio is lagging ... Restarting source audio"), so the stream
+// receives nothing while monitoring still plays. The tolerance therefore
+// stays above 2 s (only real stalls are corrected) and no check is made
+// right after (re)starting, while the decoder spins up.
+constexpr Nanos kSyncInterval = secToNs(2);
+constexpr Nanos kSyncGrace = secToNs(5);
+constexpr std::int64_t kSyncToleranceMs = 2500;
 constexpr int kTrackCount = 6; // OBS audio tracks shown in the source properties
 
 enum Slot { SlotIntro = 0, SlotOvertime = 1, SlotText = 2, SlotExternal = 3 };
@@ -225,13 +233,15 @@ bool checkPreload(IntroSource *s, const Snapshot &snap, IntroController &ctl)
 
 void cueMedia(IntroSource *s)
 {
-	// Back to the first frame, paused: preloaded and ready to start instantly.
+	// Back to the first frame, paused. Never play here: audio decoded while
+	// cueing would sit in libobs's buffer with stale timestamps and make OBS
+	// add global audio buffering. A seek on a paused media source still
+	// decodes the target frame.
 	for (auto *layer : {s->intro.get(), s->overtime.get(), s->music.get()}) {
 		if (!layer->hasFile())
 			continue;
-		layer->play(); // make sure the decoder runs so the seek produces a frame
-		layer->seekMs(0);
 		layer->pause();
+		layer->seekMs(0);
 	}
 	s->introEndedPaused = false;
 	s->lastOvertimeMs = -1;
@@ -247,7 +257,7 @@ void driveMedia(IntroSource *s, const Snapshot &snap, PluginContext &ctx)
 		if (st == State::IntroRunning)
 			s->intro->restart();
 		s->music->restart();
-		s->nextSync = snap.now + kSyncInterval;
+		s->nextSync = snap.now + kSyncGrace;
 		s->introEndedPaused = false;
 	}
 
@@ -256,7 +266,9 @@ void driveMedia(IntroSource *s, const Snapshot &snap, PluginContext &ctx)
 		if (stateChanged && s->seenState == State::IntroPaused) {
 			s->intro->play();
 			s->music->play();
+			s->nextSync = snap.now + kSyncGrace;
 		}
+		s->overtime->pause(); // hidden until the countdown ends
 		// Drift correction: the countdown is the reference clock. If the
 		// decoder lags (stalls, dropped frames) beyond tolerance, seek.
 		if (snap.now >= s->nextSync && s->intro->hasFile()) {
@@ -299,11 +311,13 @@ void driveMedia(IntroSource *s, const Snapshot &snap, PluginContext &ctx)
 	case State::Completed:
 	case State::Idle:
 	case State::Error:
-		if (stateChanged) {
-			s->intro->pause();
-			s->overtime->pause();
-			s->music->pause();
-		}
+	case State::Ready:
+		// Enforced every tick (pause() is a no-op unless playing): a media
+		// source starts playing by itself when its file is (re)opened, and
+		// an unheard player still feeds libobs's audio pipeline.
+		s->intro->pause();
+		s->overtime->pause();
+		s->music->pause();
 		break;
 	default:
 		break;

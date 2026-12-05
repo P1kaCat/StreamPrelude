@@ -36,9 +36,10 @@ missing, remote control is disabled; everything else works.
    loop imperceptibly. OBS's media source loops at the demuxer level; a tiny audio
    gap at the loop point can exist for some containers/codecs. The dock and
    `GetStatus` report measured loops and stall ticks.
-6. **Video sync correction granularity**: drift is checked once per second and
-   corrected by seeking when it exceeds 250 ms, which causes a visible jump
-   (rare; mostly under heavy load).
+6. **Video sync correction granularity**: drift is checked every 2 s and
+   corrected by seeking only beyond 2.5 s (a real stall). Smaller corrections
+   would break the audio sent to the stream (libobs re-syncs audio timestamps
+   only on jumps above 2 s), so small drifts are not corrected.
 7. **Countdown placement in the main source** is relative to the canvas; use the
    independent *Stream Introduction Countdown* source for free placement.
 8. **Several Stream Introduction sources** show the same intro (one shared

@@ -73,10 +73,13 @@ to overtime and raises a warning.
 
 ### Video ↔ countdown synchronization
 
-The countdown is the reference. Once per second, while the intro runs, the
-source compares the media position (`obs_source_media_get_time`) with
-`expectedMediaTime(elapsed, plan)`; if the drift exceeds 250 ms (decoder stall,
-system load), it seeks the video back in sync and counts a *resync*. The last
+The countdown is the reference. Every 2 s while the intro runs (after a 5 s
+grace period following a start or resume), the source compares the media
+position (`obs_source_media_get_time`) with `expectedMediaTime(elapsed, plan)`;
+if the drift exceeds 2.5 s (a real decoder stall), it seeks the video back in
+sync and counts a *resync*. The threshold must stay above libobs's audio
+timestamp re-sync limit (`MAX_TS_VAR`, 2 s): a smaller seek leaves the media
+source's audio behind the mix window and OBS drops it from the output. The last
 measured drift and the resync count are exposed in the dock and in `GetStatus`.
 
 ## Media decoding — decision
