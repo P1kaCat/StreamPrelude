@@ -3,7 +3,7 @@
 All notable changes are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.3] - Unreleased
+## [0.1.3] - 2026-12-05
 
 ### Fixed
 - **Video audio heard on the monitoring device but not on stream / recording.**
