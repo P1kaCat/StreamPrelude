@@ -1,0 +1,87 @@
+name: Unit Tests & Static Analysis
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  unit-tests:
+    name: Unit tests (${{ matrix.os }}, ${{ matrix.config }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-15]
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S tests -B build-tests -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+      - name: Build
+        run: cmake --build build-tests --config ${{ matrix.config }} --parallel
+      - name: Run
+        run: ctest --test-dir build-tests -C ${{ matrix.config }} --output-on-failure
+      - name: Save test log
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p test-report
+          exe=$(find build-tests -name 'streamprelude-tests*' -type f \( -perm -u+x -o -name '*.exe' \) | head -1)
+          "$exe" > "test-report/unit-tests-${{ matrix.os }}-${{ matrix.config }}.txt" 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-report-${{ matrix.os }}-${{ matrix.config }}
+          path: test-report/
+
+  sanitizers:
+    name: Unit tests (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S tests -B build-asan -DCMAKE_BUILD_TYPE=Debug -DSTREAMPRELUDE_SANITIZE=ON
+      - name: Build
+        run: cmake --build build-asan --parallel
+      - name: Run
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-asan --output-on-failure
+
+  thread-sanitizer:
+    name: Unit tests (TSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -S tests -B build-tsan -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=thread -g" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread"
+      - name: Build
+        run: cmake --build build-tsan --parallel
+      - name: Run
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: ctest --test-dir build-tsan --output-on-failure
+
+  static-analysis:
+    name: Static analysis (cppcheck + clang-tidy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
+      - name: cppcheck
+        run: >
+          cppcheck --std=c++20 --language=c++ --enable=warning,performance,portability
+          --inline-suppr --error-exitcode=1 -I src -I third_party
+          --suppress=missingIncludeSystem --suppress='*:third_party/*'
+          src/core src/timing src/media/playback_plan.cpp src/transitions src/profiles src/websocket/remote_commands.cpp
+      - name: clang-tidy (core)
+        run: |
+          cmake -S tests -B build-tidy -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          clang-tidy -p build-tidy --quiet \
+            --checks='-*,bugprone-*,-bugprone-easily-swappable-parameters,-bugprone-narrowing-conversions,performance-*,concurrency-*' \
+            --warnings-as-errors='bugprone-use-after-move,bugprone-dangling-handle,concurrency-*' \
+            src/core/*.cpp src/media/playback_plan.cpp src/transitions/*.cpp src/profiles/*.cpp src/websocket/remote_commands.cpp
